@@ -1,0 +1,2084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- 
+      Critical viewport meta tags for a full-screen, portrait, non-scalable mobile web app.
+      'viewport-fit=cover' handles notches and dynamic islands (safe-area-insets).
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>AREY DODO BHAAAGGG</title>
+    
+    <!-- 
+      Embedded CSS for the entire application.
+      Follows the requested minimal, premium aesthetic with the specified color palette.
+    -->
+    <style>
+        :root {
+            /* CSS variables for the color palette */
+            --bg: #0f0f0f;
+            --surface-bg: rgba(255, 255, 255, 0.06);
+            --surface-border: rgba(255, 255, 255, 0.1);
+            --accent-gold: #c9a86a;
+            --accent-cream: #f1e9da;
+            --text-primary: rgba(255, 255, 255, 0.92);
+            --text-secondary: rgba(255, 255, 255, 0.7);
+
+            /* Safe area insets, will be populated by the browser */
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-right: env(safe-area-inset-right, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+            --safe-left: env(safe-area-inset-left, 0px);
+        }
+
+        /* Basic page reset */
+        html, body {
+            width: 100%;
+            height: 100%; /* Use 100dvh (dynamic) if available, fallback to 100vh */
+            height: 100dvh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden; /* Prevents scrolling */
+            background-color: var(--bg);
+            color: var(--text-primary);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-synthesis: none;
+            text-rendering: optimizeLegibility;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Prevents pull-to-refresh and overscroll glow */
+        body {
+            position: fixed;
+            overscroll-behavior: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Main container for the game, centers and constrains aspect ratio on desktop */
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 500px; /* Max width for 9:16-ish aspect */
+            max-height: 900px;
+            overflow: hidden;
+            box-shadow: 0 0 40px rgba(0,0,0,0.5);
+        }
+
+        /* The game canvas, sits at the bottom */
+        #game-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            background-color: var(--bg); /* Match body bg */
+        }
+
+        /* Full-screen overlay for all DOM-based UI */
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            pointer-events: none; /* Allows canvas interaction */
+            padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+            box-sizing: border-box; /* Include padding in height/width */
+        }
+
+        /* Glassmorphism style for UI bars */
+        .glass-bar {
+            background: var(--surface-bg);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border-bottom: 1px solid var(--surface-border);
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        /* Top bar for title and canvas-drawn score */
+        .top-bar {
+            padding: 12px 20px;
+            border-bottom-left-radius: 16px;
+            border-bottom-right-radius: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            min-height: 40px; /* Ensure space for score/speed bar */
+        }
+        
+        .top-bar h1 {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--accent-cream);
+            margin: 0;
+            letter-spacing: 0.5px;
+        }
+
+        /* Bottom dock for controls */
+        .bottom-dock {
+            pointer-events: auto; /* Buttons are interactive */
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            padding: 12px;
+            border-top-left-radius: 16px;
+            border-top-right-radius: 16px;
+            border-top: 1px solid var(--surface-border);
+            border-bottom: none;
+            gap: 8px;
+        }
+
+        /* Base button style */
+        .btn {
+            pointer-events: auto; /* Ensure buttons are clickable */
+            background: var(--surface-bg);
+            border: 1px solid var(--surface-border);
+            color: var(--accent-cream);
+            border-radius: 12px;
+            padding: 12px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.15s ease, transform 0.1s ease;
+            -webkit-appearance: none;
+            min-width: 48px;
+            min-height: 48px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-sizing: border-box;
+        }
+        
+        .btn:active {
+            transform: scale(0.95);
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        /* Icon buttons in the dock */
+        .bottom-dock .btn {
+            flex-grow: 1;
+        }
+
+        /* Full-screen menus (Loading, Main, Pause, Game Over) */
+        .menu-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 20;
+            background: rgba(15, 15, 15, 0.8);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+            opacity: 1;
+            transition: opacity 0.3s ease;
+            pointer-events: auto;
+        }
+
+        .menu-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .menu-screen h2 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            color: var(--accent-cream);
+            margin: 0 0 10px 0;
+        }
+
+        .menu-screen h3 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: var(--accent-gold);
+            margin: 10px 0;
+        }
+
+        .menu-screen p {
+            font-size: 1.1rem;
+            color: var(--text-secondary);
+            max-width: 300px;
+            line-height: 1.5;
+            margin: 20px 0;
+        }
+        
+        .menu-screen .instructions {
+            background: var(--surface-bg);
+            border: 1px solid var(--surface-border);
+            border-radius: 16px;
+            padding: 15px 25px;
+            margin-top: 20px;
+        }
+        
+        .menu-screen .instructions p {
+            margin: 10px 0;
+            font-size: 1rem;
+            color: var(--accent-cream);
+        }
+        
+        .menu-screen .instructions strong {
+            color: var(--accent-gold);
+            font-weight: 700;
+        }
+
+        /* Large call-to-action button */
+        .btn-cta {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: #0f0f0f;
+            background-color: var(--accent-gold);
+            border: none;
+            border-radius: 16px;
+            padding: 16px 32px;
+            margin-top: 20px;
+            min-width: 200px;
+            box-shadow: 0 4px 20px rgba(201, 168, 106, 0.3);
+        }
+        
+        .btn-cta:active {
+            background-color: #e0bb7b;
+        }
+        
+        /* Secondary button style */
+        .btn-secondary {
+            background: none;
+            border: 2px solid var(--surface-border);
+            color: var(--accent-cream);
+        }
+        .btn-secondary:active {
+            background: var(--surface-bg);
+        }
+
+        /* Settings toggles */
+        .settings-toggles {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-top: 30px;
+            width: 100%;
+            max-width: 300px;
+        }
+        
+        .toggle-switch {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            background: var(--surface-bg);
+            padding: 12px 20px;
+            border-radius: 12px;
+            border: 1px solid var(--surface-border);
+            box-sizing: border-box;
+            font-size: 1rem;
+            color: var(--accent-cream);
+        }
+
+        .toggle-switch label {
+            cursor: pointer;
+        }
+        
+        .toggle-switch input[type="checkbox"] {
+            -webkit-appearance: none;
+            appearance: none;
+            position: relative;
+            width: 44px;
+            height: 24px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 12px;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+        }
+        
+        .toggle-switch input[type="checkbox"]::before {
+            content: "";
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            background: white;
+            border-radius: 50%;
+            top: 2px;
+            left: 2px;
+            transition: transform 0.2s ease;
+        }
+
+        .toggle-switch input[type="checkbox"]:checked {
+            background-color: var(--accent-gold);
+        }
+        
+        .toggle-switch input[type="checkbox"]:checked::before {
+            transform: translateX(20px);
+        }
+
+        /* Loading spinner */
+        .loader {
+            width: 48px;
+            height: 48px;
+            border: 4px solid var(--surface-border);
+            border-top-color: var(--accent-gold);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Screen reader only utility class */
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border-width: 0;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Main Game Container -->
+    <div id="game-container">
+        
+        <!-- Canvas for all game rendering -->
+        <canvas id="game-canvas"></canvas>
+
+        <!-- DOM UI Overlay -->
+        <div class="ui-overlay">
+            
+            <!-- Top Bar (Title) -->
+            <div id="top-bar" class="glass-bar top-bar">
+                <h1>AREY DODO BHAAAGGG</h1>
+                <!-- Score and Speed Bar will be drawn on the canvas under this -->
+            </div>
+            
+            <!-- Spacer to push dock to bottom -->
+            <div style="flex-grow: 1;"></div>
+
+            <!-- Bottom Control Dock -->
+            <div id="bottom-dock" class="glass-bar bottom-dock">
+                <button id="pause-btn" class="btn" aria-label="Pause Game">
+                    <!-- SVG Icon: Pause -->
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+                </button>
+                <button id="restart-btn" class="btn" aria-label="Restart Game">
+                    <!-- SVG Icon: Restart (Rotate CCW) -->
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                </button>
+                <button id="mute-btn" class="btn" aria-label="Mute Audio">
+                    <!-- SVG Icon: Mute/Unmute (toggles) -->
+                    <svg id="mute-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9"x2="23" y2="15"></line></svg>
+                    <svg id="unmute-icon" style="display:none;" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                </button>
+                <button id="settings-btn" class="btn" aria-label="Open Settings">
+                    <!-- SVG Icon: Settings -->
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Loading Screen -->
+        <div id="loading-screen" class="menu-screen">
+            <div class="loader"></div>
+            <p id="loading-message">Loading caffeine...</p>
+            <p id="loading-error" style="display:none; color: #ff8a8a;"></p>
+            <button id="retry-btn" class="btn btn-secondary" style="display:none;">Retry</button>
+        </div>
+
+        <!-- Main Menu Screen -->
+        <div id="main-menu-screen" class="menu-screen hidden">
+            <h2>AREY DODO BHAAAGGG</h2>
+            <p>kofi lover dodo</p>
+            <button id="start-btn" class="btn btn-cta" aria-label="Start Game">Start Game</button>
+            
+            <div class="instructions">
+                <p><strong>Tap:</strong> Jump</p>
+                <p><strong>Tap in air:</strong> Double Jump</p>
+                <p><strong>Swipe Down:</strong> Fast Drop</p>
+            </div>
+        </div>
+
+        <!-- Pause Screen -->
+        <div id="pause-screen" class="menu-screen hidden">
+            <h2>Paused</h2>
+            <p>Tham gaya bhaii ??</p>
+            <button id="resume-btn" class="btn btn-cta">Resume</button>
+            <button id="menu-btn-pause" class="btn btn-secondary" style="margin-top: 15px;">Main Menu</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="menu-screen hidden">
+            <h2>Game Over</h2>
+            <p> Khel khatam hai laadle</p>
+            <h3>Score: <span id="final-score">0</span></h3>
+            <p style="color: var(--accent-gold); margin-top: -10px;">High Score: <span id="final-high-score">0</span></p>
+            <button id="restart-game-over-btn" class="btn btn-cta">Try Again</button>
+            <button id="menu-btn-gameover" class="btn btn-secondary" style="margin-top: 15px;">Main Menu</button>
+        </div>
+
+        <!-- Settings Screen -->
+        <div id="settings-screen" class="menu-screen hidden">
+            <h2>Settings</h2>
+            <div class="settings-toggles">
+                <div class="toggle-switch">
+                    <label for="reduced-motion-toggle">Reduced Motion</label>
+                    <input type="checkbox" id="reduced-motion-toggle" aria-label="Toggle Reduced Motion">
+                </div>
+                <div class="toggle-switch">
+                    <label for="left-handed-toggle">Left-Handed Controls</label>
+                    <input type="checkbox" id="left-handed-toggle" aria-label="Toggle Left-Handed Controls">
+                </div>
+                <div class="toggle-switch">
+                    <label for="mute-toggle-setting">Mute Audio</label>
+                    <input type="checkbox" id="mute-toggle-setting" aria-label="Toggle Mute Audio">
+                </div>
+            </div>
+            <button id="settings-close-btn" class="btn btn-cta">Done</button>
+        </div>
+
+        <!-- ARIA Live Region for screen reader announcements -->
+        <div id="aria-live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+    </div>
+
+    <!-- 
+      Embedded JavaScript for the entire game engine.
+    -->
+    <script>
+        "use strict";
+
+        // --- 1. CONFIGURATION & CONSTANTS ---
+
+        const CONFIG = {
+            // Asset URLs (can be overridden by ?cat=...&coffee=...)
+            CAT_URL: 'https://res.cloudinary.com/dfmhr0tu8/image/upload/v1762958801/dodo-removebg-preview_sebycm.png',
+            COFFEE_URL: 'https://res.cloudinary.com/dfmhr0tu8/image/upload/v1762958655/coofee-removebg-preview_qzylmu.png',
+
+            // Dev flag (can be overridden by ?dev=1)
+            DEV: false,
+            
+            // Physics constants (pixels/s or pixels/s^2)
+            PHYSICS: {
+                GRAVITY: 2200,
+                JUMP_VEL: -850,
+                DOUBLE_JUMP_VEL: -700,
+                FAST_DROP_VEL: 1200,
+                TERMINAL_VEL: 900,
+                PLAYER_X_POS_RATIO: 0.2, // 20% from left
+                PLAYER_Y_FLOOR: 0.8,    // 80% from top (ground level)
+                PLAYER_WIDTH: 50,
+                PLAYER_HEIGHT: 50, 
+            },
+
+            // Gameplay tuning
+            GAME: {
+                START_SPEED: 280,
+                MIN_SPEED: 150,     // Speed below which game over timer starts
+                MAX_SPEED: 800,
+                SPEED_ACCEL: 3,     // pixels/s^2
+                HIT_SLOWDOWN_FACTOR: 0.6, // Multiplies current speed by this
+                SLOW_GAME_OVER_TIME: 2.0, // Seconds
+                STREAK_COUNT: 10,
+                STREAK_BOOST: 1.5,
+                STREAK_DURATION: 3.0,
+            },
+
+            // Rendering
+            TIMESTEP: 1 / 60, // 60 FPS fixed timestep
+            PLAYER_BOB_FREQ: 8,
+            PLAYER_BOB_AMP: 3,
+            PLAYER_TILT: -0.1, // radians
+            PLAYER_JUMP_SCALE: 0.95,
+            PLAYER_CROUCH_SCALE_Y: 0.7,
+            PLAYER_CROUCH_SCALE_X: 1.2,
+
+            // Entity properties
+            COIN_SIZE: 32,
+            COIN_SPAWN_MIN_Y: 0.4,
+            COIN_SPAWN_MAX_Y: 0.75,
+            OBSTACLE_MIN_WIDTH: 40,
+            OBSTACLE_MAX_WIDTH: 80,
+            OBSTACLE_MIN_HEIGHT: 50,
+            OBSTACLE_MAX_HEIGHT: 120,
+            
+            // Spawner logic
+            SPAWN_START_X: 1.2, // 120% of screen width
+            GAP_MIN: 250,
+            GAP_MAX: 600,
+            
+            // Parallax layers (z: 0 = static, 1 = moves with player)
+            PARALLAX_LAYERS: [
+                { z: 0.1, color: 'rgba(255, 255, 255, 0.02)', height: 0.7, variance: 50 },
+                { z: 0.2, color: 'rgba(255, 255, 255, 0.03)', height: 0.6, variance: 40 },
+                { z: 0.4, color: 'rgba(255, 255, 255, 0.04)', height: 0.4, variance: 30 },
+            ],
+
+            // Colors
+            COLORS: {
+                BG: '#0f0f0f',
+                SURFACE: 'rgba(255, 255, 255, 0.06)',
+                GOLD: '#c9a86a',
+                CREAM: '#f1e9da',
+                TEXT: 'rgba(255, 255, 255, 0.92)',
+                SPEED_BAR: '#c9a86a',
+                SPEED_BAR_BG: 'rgba(255, 255, 255, 0.1)',
+                SHADOW: 'rgba(0, 0, 0, 0.3)',
+                OBSTACLE: '#f1e9da',
+                PLACEHOLDER_CAT: '#f1e9da',
+                PLACEHOLDER_COIN: '#c9a86a',
+            },
+        };
+
+        // --- 2. GLOBAL STATE & ENUMS ---
+
+        const GAME_STATE = {
+            LOADING: 'LOADING',
+            MENU: 'MENU',
+            RUNNING: 'RUNNING',
+            PAUSED: 'PAUSED',
+            GAME_OVER: 'GAME_OVER',
+        };
+
+        const ENTITY_TYPE = {
+            COIN: 'COIN',
+            OBSTACLE: 'OBSTACLE',
+        };
+
+        // --- Game State ---
+        let currentGameState = GAME_STATE.LOADING;
+        let canvas, ctx, dpr;
+        let gameWidth, gameHeight, groundY, playerX;
+        let lastTime = 0, accumulator = 0, gameTime = 0;
+        let isAudioInitialized = false;
+        let audioCtx, mainGain;
+        let lastKnownSpeed = 0; // For resuming from pause
+
+        // --- Assets ---
+        let catImage, coffeeImage;
+        let catImageFailed = false, coffeeImageFailed = false;
+        let avgCoffeeColor = CONFIG.COLORS.GOLD; // Fallback
+        
+        // --- Settings & Stats ---
+        let settings = {
+            reducedMotion: false,
+            leftHanded: false,
+            mute: false,
+        };
+        let stats = {
+            score: 0,
+            highScore: 0,
+            speed: 0,
+            streakCount: 0,
+            streakTimer: 0,
+            slowTimer: 0,
+        };
+
+        // --- Entity Storage ---
+        let player = {};
+        let platforms = []; // For simplicity, we'll use a single ground plane (groundY)
+        let entities = [];  // All active coins/obstacles
+        let particles = [];
+        let parallaxLayers = [];
+        
+        // --- Entity Pools ---
+        const entityPools = {
+            [ENTITY_TYPE.COIN]: [],
+            [ENTITY_TYPE.OBSTACLE]: [],
+            particles: [],
+        };
+        
+        // --- Spawner State ---
+        let spawner = {
+            nextSpawnX: 0,
+        };
+        
+        // --- Input State ---
+        let input = {
+            wantsJump: false,
+            wantsDrop: false,
+            touchStartX: 0,
+            touchStartY: 0,
+            touchCurrentY: 0,
+            isSwiping: false,
+            lastTapTime: 0,
+            tapThreshold: 300, // ms for double-tap
+        };
+
+        // --- DOM Element Refs ---
+        let dom = {};
+
+        // --- Deterministic Random (for testing) ---
+        // Simple LCG
+        function createRandom(seed) {
+            let s = seed % 2147483647;
+            if (s <= 0) s += 2147483646;
+            return {
+                next: function() {
+                    s = (s * 16807) % 2147483647;
+                    return (s - 1) / 2147483646;
+                },
+                nextInt: function(min, max) {
+                    return Math.floor(this.next() * (max - min)) + min;
+                },
+                seed: s
+            };
+        }
+        let gameRand = createRandom(Date.now());
+
+        // --- 3. INITIALIZATION ---
+
+        /**
+         * Main entry point, called on window.load
+         */
+        function init() {
+            console.log("AREY DODO BHAAAGGG - Initializing...");
+            
+            // Get DOM elements
+            dom.canvas = document.getElementById('game-canvas');
+            dom.ctx = dom.canvas.getContext('2d');
+            canvas = dom.canvas;
+            ctx = dom.ctx;
+
+            // UI Screens
+            dom.loadingScreen = document.getElementById('loading-screen');
+            dom.loadingMessage = document.getElementById('loading-message');
+            dom.loadingError = document.getElementById('loading-error');
+            dom.retryBtn = document.getElementById('retry-btn');
+            dom.mainMenuScreen = document.getElementById('main-menu-screen');
+            dom.pauseScreen = document.getElementById('pause-screen');
+            dom.gameOverScreen = document.getElementById('game-over-screen');
+            dom.settingsScreen = document.getElementById('settings-screen');
+
+            // UI Elements
+            dom.topBar = document.getElementById('top-bar');
+            dom.bottomDock = document.getElementById('bottom-dock');
+            dom.finalScore = document.getElementById('final-score');
+            dom.finalHighScore = document.getElementById('final-high-score');
+            dom.ariaLive = document.getElementById('aria-live-region');
+            dom.muteIcon = document.getElementById('mute-icon');
+            dom.unmuteIcon = document.getElementById('unmute-icon');
+            
+            // Buttons
+            dom.startBtn = document.getElementById('start-btn');
+            dom.resumeBtn = document.getElementById('resume-btn');
+            dom.menuBtnPause = document.getElementById('menu-btn-pause');
+            dom.restartGameOverBtn = document.getElementById('restart-game-over-btn');
+            dom.menuBtnGameOver = document.getElementById('menu-btn-gameover');
+            dom.pauseBtn = document.getElementById('pause-btn');
+            dom.restartBtn = document.getElementById('restart-btn');
+            dom.muteBtn = document.getElementById('mute-btn');
+            dom.settingsBtn = document.getElementById('settings-btn');
+            dom.settingsCloseBtn = document.getElementById('settings-close-btn');
+            
+            // Settings Toggles
+            dom.reducedMotionToggle = document.getElementById('reduced-motion-toggle');
+            dom.leftHandedToggle = document.getElementById('left-handed-toggle');
+            dom.muteToggleSetting = document.getElementById('mute-toggle-setting');
+
+            // Check for dev mode
+            const urlParams = new URLSearchParams(window.location.search);
+            CONFIG.DEV = urlParams.has('dev');
+            
+            // 1. Override assets from URL params
+            swapAssetUrlsFromQuery(urlParams);
+            
+            // 2. Load settings from localStorage
+            loadSettings();
+            
+            // 3. Set up listeners
+            initInput();
+            initUI();
+            
+            // 4. Handle window resize and visibility
+            window.addEventListener('resize', resizeCanvas);
+            document.addEventListener('visibilitychange', handleVisibilityChange);
+            
+            // 5. Initial resize
+            resizeCanvas();
+            
+            // 6. Start asset loading
+            changeState(GAME_STATE.LOADING);
+            loadGameAssets();
+            
+            // 7. Start the game loop
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * Overrides default asset URLs if query params are present
+         */
+        function swapAssetUrlsFromQuery(urlParams) {
+            const catOverride = urlParams.get('cat');
+            const coffeeOverride = urlParams.get('coffee');
+            if (catOverride) {
+                console.log(`Overriding CAT_URL: ${catOverride}`);
+                CONFIG.CAT_URL = catOverride;
+            }
+            if (coffeeOverride) {
+                console.log(`Overriding COFFEE_URL: ${coffeeOverride}`);
+                CONFIG.COFFEE_URL = coffeeOverride;
+            }
+        }
+        
+        /**
+         * Sets up all DOM UI event listeners
+         */
+        function initUI() {
+            // Main actions
+            dom.startBtn.addEventListener('click', () => {
+                initAudio(); // Requires user gesture
+                startGame();
+            });
+            dom.retryBtn.addEventListener('click', loadGameAssets);
+
+            // Pause/Resume
+            dom.pauseBtn.addEventListener('click', () => changeState(GAME_STATE.PAUSED));
+            dom.resumeBtn.addEventListener('click', () => changeState(GAME_STATE.RUNNING));
+            
+            // Restart
+            dom.restartBtn.addEventListener('click', () => {
+                if (currentGameState === GAME_STATE.RUNNING || currentGameState === GAME_STATE.PAUSED) {
+                    startGame();
+                }
+            });
+            dom.restartGameOverBtn.addEventListener('click', startGame);
+
+            // Navigation
+            dom.menuBtnPause.addEventListener('click', () => changeState(GAME_STATE.MENU));
+            dom.menuBtnGameOver.addEventListener('click', () => changeState(GAME_STATE.MENU));
+
+            // Settings
+            dom.settingsBtn.addEventListener('click', () => {
+                if (currentGameState === GAME_STATE.RUNNING) {
+                     // Auto-pause if game is running
+                    changeState(GAME_STATE.PAUSED);
+                    dom.settingsScreen.dataset.resumeOnClose = 'true';
+                } else {
+                    dom.settingsScreen.dataset.resumeOnClose = 'false';
+                }
+                dom.settingsScreen.classList.remove('hidden');
+            });
+
+            dom.settingsCloseBtn.addEventListener('click', () => {
+                dom.settingsScreen.classList.add('hidden');
+                // Resume if we auto-paused
+                if (dom.settingsScreen.dataset.resumeOnClose === 'true') {
+                    changeState(GAME_STATE.RUNNING);
+                }
+            });
+
+            dom.reducedMotionToggle.addEventListener('change', (e) => setSetting('reducedMotion', e.target.checked));
+            dom.leftHandedToggle.addEventListener('change', (e) => setSetting('leftHanded', e.target.checked));
+            dom.muteToggleSetting.addEventListener('change', (e) => {
+                setSetting('mute', e.target.checked);
+                updateMuteButton(settings.mute); // Sync other button
+            });
+            
+            dom.muteBtn.addEventListener('click', () => {
+                setSetting('mute', !settings.mute);
+                updateMuteButton(settings.mute); // Sync setting toggle
+            });
+        }
+        
+        /**
+         * Sets up input listeners for touch and keyboard
+         */
+        function initInput() {
+            // Use pointer events for unified mouse/touch
+            // We listen on the container, not canvas, to catch UI taps too
+            const gameContainer = document.getElementById('game-container');
+            gameContainer.addEventListener('pointerdown', handlePointerDown, { passive: false });
+            gameContainer.addEventListener('pointermove', handlePointerMove, { passive: false });
+            gameContainer.addEventListener('pointerup', handlePointerUp);
+            gameContainer.addEventListener('pointercancel', handlePointerUp);
+
+            // Keyboard for desktop
+            window.addEventListener('keydown', handleKeyDown);
+        }
+
+        /**
+         * Initializes the Web Audio API context
+         */
+        function initAudio() {
+            if (isAudioInitialized || !window.AudioContext) return;
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                mainGain = audioCtx.createGain();
+                mainGain.connect(audioCtx.destination);
+                mainGain.gain.value = settings.mute ? 0 : 1;
+                isAudioInitialized = true;
+                console.log("Audio context initialized.");
+            } catch (e) {
+                console.error("Web Audio API not supported or failed to initialize.", e);
+            }
+        }
+
+        /**
+         * Resizes the canvas to fill its container, respecting DPR
+         */
+        function resizeCanvas() {
+            const container = document.getElementById('game-container');
+            const rect = container.getBoundingClientRect();
+            
+            dpr = window.devicePixelRatio || 1;
+            
+            gameWidth = rect.width;
+            gameHeight = rect.height;
+
+            canvas.width = gameWidth * dpr;
+            canvas.height = gameHeight * dpr;
+
+            canvas.style.width = `${gameWidth}px`;
+            canvas.style.height = `${gameHeight}px`;
+
+            ctx.scale(dpr, dpr);
+            
+            // Recalculate key game dimensions
+            groundY = gameHeight * CONFIG.PHYSICS.PLAYER_Y_FLOOR;
+            playerX = gameWidth * CONFIG.PHYSICS.PLAYER_X_POS_RATIO;
+            
+            // Repopulate parallax layers based on new height
+            createParallaxLayers();
+        }
+
+        /**
+         * Pauses the game if the page becomes hidden
+         */
+        function handleVisibilityChange() {
+            if (document.hidden && currentGameState === GAME_STATE.RUNNING) {
+                changeState(GAME_STATE.PAUSED);
+            }
+        }
+
+        // --- 4. SETTINGS & STORAGE ---
+
+        function loadSettings() {
+            try {
+                const storedSettings = localStorage.getItem('dodoChaseSettings');
+                if (storedSettings) {
+                    const parsed = JSON.parse(storedSettings);
+                    // Only apply if the keys match, prevent bad data
+                    if (parsed.hasOwnProperty('reducedMotion')) {
+                        settings.reducedMotion = parsed.reducedMotion;
+                    }
+                    if (parsed.hasOwnProperty('leftHanded')) {
+                        settings.leftHanded = parsed.leftHanded;
+                    }
+                    if (parsed.hasOwnProperty('mute')) {
+                        settings.mute = parsed.mute;
+                    }
+                }
+                stats.highScore = parseInt(localStorage.getItem('dodoChaseHighScore') || '0', 10);
+                
+                // Update UI to reflect loaded settings
+                dom.reducedMotionToggle.checked = settings.reducedMotion;
+                dom.leftHandedToggle.checked = settings.leftHanded;
+                dom.muteToggleSetting.checked = settings.mute;
+                updateMuteButton(settings.mute);
+                
+                // Apply reduced motion system-wide
+                if (settings.reducedMotion) {
+                    document.body.classList.add('reduced-motion');
+                }
+
+            } catch (e) {
+                console.error("Could not load settings from localStorage.", e);
+            }
+        }
+
+        function saveSettings() {
+            try {
+                localStorage.setItem('dodoChaseSettings', JSON.stringify(settings));
+            } catch (e) {
+                console.error("Could not save settings to localStorage.", e);
+            }
+        }
+        
+        function saveHighScore() {
+             try {
+                localStorage.setItem('dodoChaseHighScore', stats.highScore.toString());
+            } catch (e) {
+                console.error("Could not save high score to localStorage.", e);
+            }
+        }
+        
+        function setSetting(key, value) {
+            if (settings[key] === value) return;
+            
+            settings[key] = value;
+            console.log(`Setting changed: ${key} = ${value}`);
+            
+            if (key === 'reducedMotion') {
+                document.body.classList.toggle('reduced-motion', value);
+                // Instantly apply visual changes
+                createParallaxLayers(); // Re-create layers with/without motion
+            }
+            
+            if (key === 'mute') {
+                if (isAudioInitialized) {
+                    mainGain.gain.setValueAtTime(value ? 0 : 1, audioCtx.currentTime);
+                }
+                updateMuteButton(value);
+                dom.muteToggleSetting.checked = value;
+            }
+            
+            if (key === 'leftHanded') {
+                // This will be checked during input handling
+            }
+            
+            saveSettings();
+        }
+        
+        function updateMuteButton(isMuted) {
+            dom.muteIcon.style.display = isMuted ? 'block' : 'none';
+            dom.unmuteIcon.style.display = isMuted ? 'none' : 'block';
+            dom.muteBtn.setAttribute('aria-label', isMuted ? 'Unmute Audio' : 'Mute Audio');
+        }
+
+        // --- 5. ASSET LOADING ---
+
+        /**
+         * Promise-based image loader with timeout
+         */
+        function loadImage(url, timeout = 10000) {
+            return new Promise((resolve, reject) => {
+                let img = new Image();
+                img.crossOrigin = "Anonymous"; // Needed for canvas operations
+                
+                let timer = setTimeout(() => {
+                    reject(new Error(`Image load timed out for ${url}`));
+                }, timeout);
+                
+                img.onload = () => {
+                    clearTimeout(timer);
+                    resolve(img);
+                };
+                
+                img.onerror = (err) => {
+                    clearTimeout(timer);
+                    reject(new Error(`Failed to load image: ${url}`, { cause: err }));
+                };
+                
+                img.src = url;
+            });
+        }
+        
+        /**
+         * Loads all game assets, shows errors on failure
+         */
+        async function loadGameAssets() {
+            dom.loadingMessage.textContent = 'Loading caffeine...';
+            dom.loadingError.style.display = 'none';
+            dom.retryBtn.style.display = 'none';
+            catImageFailed = false;
+            coffeeImageFailed = false;
+
+            const assetsToLoad = [
+                loadImage(CONFIG.CAT_URL).then(img => { catImage = img; }).catch(err => {
+                    console.error(err);
+                    catImageFailed = true;
+                }),
+                loadImage(CONFIG.COFFEE_URL).then(img => { coffeeImage = img; }).catch(err => {
+                    console.error(err);
+                    coffeeImageFailed = true;
+                })
+            ];
+
+            try {
+                await Promise.all(assetsToLoad);
+                
+                if (catImageFailed || coffeeImageFailed) {
+                    const failed = [
+                        catImageFailed ? 'Dodo image' : null,
+                        coffeeImageFailed ? 'Coffee image' : null,
+                    ].filter(Boolean).join(' and ');
+                    
+                    throw new Error(`${failed} failed to load. Placeholders will be used.`);
+                }
+                
+                dom.loadingMessage.textContent = 'Processing images...';
+                
+                // Process images (e.g., get average color)
+                if (!coffeeImageFailed) {
+                    avgCoffeeColor = getAverageColor(coffeeImage) || CONFIG.COLORS.GOLD;
+                }
+
+                console.log("Assets loaded successfully.");
+                changeState(GAME_STATE.MENU);
+
+            } catch (err) {
+                console.error("Error during asset loading:", err.message);
+                dom.loadingMessage.textContent = 'Asset Load Failed';
+                dom.loadingError.textContent = err.message;
+                dom.loadingError.style.display = 'block';
+                dom.retryBtn.style.display = 'block';
+            }
+        }
+        
+        /**
+         * Helper to get average color from an image for particles
+         */
+        function getAverageColor(img) {
+            try {
+                const offscreenCanvas = document.createElement('canvas');
+                const offscreenCtx = offscreenCanvas.getContext('2d', { willReadFrequently: true });
+                offscreenCanvas.width = 10;
+                offscreenCanvas.height = 10;
+                offscreenCtx.drawImage(img, 0, 0, 10, 10);
+                const imageData = offscreenCtx.getImageData(0, 0, 10, 10);
+                const data = imageData.data;
+                let r = 0, g = 0, b = 0, count = 0;
+                
+                for (let i = 0; i < data.length; i += 4) {
+                    // Only count non-transparent pixels
+                    if (data[i+3] > 128) { 
+                        r += data[i];
+                        g += data[i+1];
+                        b += data[i+2];
+                        count++;
+                    }
+                }
+                
+                if (count === 0) return null; // Fully transparent image
+                
+                r = Math.floor(r / count);
+                g = Math.floor(g / count);
+                b = Math.floor(b / count);
+                
+                return `rgb(${r}, ${g}, ${b})`;
+            } catch (e) {
+                console.error("Failed to get average image color (CORS issue?):", e);
+                return null; // Fallback
+            }
+        }
+
+        // --- 6. GAME STATE MANAGEMENT ---
+
+        /**
+         * Central function to manage game state transitions
+         */
+        function changeState(newState) {
+            if (currentGameState === newState) return;
+            
+            console.log(`Changing state: ${currentGameState} -> ${newState}`);
+            
+            // --- Exit current state ---
+            switch(currentGameState) {
+                case GAME_STATE.RUNNING:
+                    // Store speed in case we pause
+                    lastKnownSpeed = stats.speed;
+                    break;
+                case GAME_STATE.PAUSED:
+                    dom.pauseScreen.classList.add('hidden');
+                    break;
+                case GAME_STATE.GAME_OVER:
+                    dom.gameOverScreen.classList.add('hidden');
+                    break;
+            }
+
+            currentGameState = newState;
+            
+            // --- Enter new state ---
+            dom.loadingScreen.classList.add('hidden');
+            dom.mainMenuScreen.classList.add('hidden');
+            dom.pauseScreen.classList.add('hidden');
+            dom.gameOverScreen.classList.add('hidden');
+            dom.settingsScreen.classList.add('hidden');
+
+            // Show/hide main game UI
+            const showGameUI = (newState === GAME_STATE.RUNNING || newState === GAME_STATE.PAUSED);
+            dom.topBar.style.display = showGameUI ? 'flex' : 'none';
+            dom.bottomDock.style.display = showGameUI ? 'flex' : 'none';
+            
+            // Update Pause/Resume button icon
+            const pauseIcon = dom.pauseBtn.querySelector('svg:first-child');
+            const resumeIcon = dom.pauseBtn.querySelector('svg:last-child'); // This needs fixing in HTML
+            // Simple text toggle for now
+            dom.pauseBtn.innerHTML = (newState === GAME_STATE.RUNNING) 
+                ? '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>' 
+                : '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>';
+            dom.pauseBtn.setAttribute('aria-label', (newState === GAME_STATE.RUNNING) ? 'Pause Game' : 'Resume Game');
+
+            switch(newState) {
+                case GAME_STATE.LOADING:
+                    dom.loadingScreen.classList.remove('hidden');
+                    dom.topBar.style.display = 'none';
+                    dom.bottomDock.style.display = 'none';
+                    break;
+                    
+                case GAME_STATE.MENU:
+                    dom.mainMenuScreen.classList.remove('hidden');
+                    announce("Main Menu. Arey Dodo Bhaaggg.");
+                    break;
+                    
+                case GAME_STATE.RUNNING:
+                    // If resuming from pause, restore speed
+                    if (stats.speed === 0 && lastKnownSpeed > 0) {
+                        stats.speed = lastKnownSpeed;
+                    }
+                    lastKnownSpeed = 0;
+                    // Ensure audio is running
+                    if (isAudioInitialized && audioCtx.state === 'suspended') {
+                        audioCtx.resume();
+                    }
+                    dom.pauseBtn.onclick = () => changeState(GAME_STATE.PAUSED);
+                    break;
+                    
+                case GAME_STATE.PAUSED:
+                    dom.pauseScreen.classList.remove('hidden');
+                    dom.pauseBtn.onclick = () => changeState(GAME_STATE.RUNNING);
+                    announce("Game Paused");
+                    break;
+                    
+                case GAME_STATE.GAME_OVER:
+                    dom.gameOverScreen.classList.remove('hidden');
+                    dom.finalScore.textContent = stats.score;
+                    if (stats.score > stats.highScore) {
+                        stats.highScore = stats.score;
+                        saveHighScore();
+                    }
+                    dom.finalHighScore.textContent = stats.highScore;
+                    announce(`Game Over. Final Score: ${stats.score}. High Score: ${stats.highScore}`);
+                    break;
+            }
+        }
+        
+        /**
+         * Resets all game variables for a new session
+         */
+        function resetGame() {
+            console.log("Resetting game...");
+            gameTime = 0;
+            
+            // Reset stats
+            stats.score = 0;
+            stats.speed = CONFIG.GAME.START_SPEED;
+            stats.streakCount = 0;
+            stats.streakTimer = 0;
+            stats.slowTimer = 0;
+            lastKnownSpeed = 0;
+
+            // Reset player
+            player = {
+                x: playerX,
+                y: groundY - CONFIG.PHYSICS.PLAYER_HEIGHT,
+                w: CONFIG.PHYSICS.PLAYER_WIDTH,
+                h: CONFIG.PHYSICS.PLAYER_HEIGHT,
+                vx: 0,
+                vy: 0,
+                isJumping: false,
+                isCrouching: false,
+                jumpCount: 0,
+                poseBob: 0,
+                state: 'RUN', // RUN, JUMP, CROUCH
+            };
+
+            // Clear all entities and particles
+            entities.forEach(e => e.active = false);
+            entities = [];
+            particles.forEach(p => p.active = false);
+            particles = [];
+            
+            // Reset spawner
+            spawner.nextSpawnX = gameWidth * CONFIG.SPAWN_START_X;
+            
+            // Reset parallax
+            createParallaxLayers();
+            
+            // Reset deterministic random seed for reproducible runs (if needed)
+            // gameRand = createRandom(12345); 
+        }
+
+        /**
+         * Kicks off a new game
+         */
+        function startGame() {
+            resetGame();
+            changeState(GAME_STATE.RUNNING);
+            announce("Game Started!");
+        }
+        
+        /**
+        * Handles the game over logic
+        */
+        function gameOver() {
+            console.log("Game Over!");
+            stats.speed = 0;
+            playHitSound(); // A final failure sound
+            changeState(GAME_STATE.GAME_OVER);
+        }
+        
+        /**
+         * Send announcements to screen readers
+         */
+        function announce(message) {
+            dom.ariaLive.textContent = message;
+            // Clear after a moment so it can be re-announced
+            setTimeout(() => { dom.ariaLive.textContent = ''; }, 1000);
+        }
+
+        // --- 7. INPUT HANDLING LOGIC ---
+
+        function handlePointerDown(e) {
+            // Prevent default browser actions like scrolling or zooming
+            e.preventDefault();
+
+            // Initialize audio on first interaction
+            if (!isAudioInitialized) {
+                initAudio();
+            }
+
+            // Only handle input in certain states
+            if (currentGameState !== GAME_STATE.RUNNING && currentGameState !== GAME_STATE.MENU) return;
+            
+            // Handle taps outside of menus (e.g., to dismiss settings)
+            if (currentGameState === GAME_STATE.PAUSED && e.target === dom.settingsScreen) {
+                 dom.settingsCloseBtn.click();
+            }
+
+            // If a button was clicked, don't trigger game actions
+            if (e.target.closest('button') || e.target.closest('.menu-screen')) {
+                return;
+            }
+
+            // Start swipe detection
+            input.touchStartX = e.clientX;
+            input.touchStartY = e.clientY;
+            input.touchCurrentY = e.clientY;
+            input.isSwiping = true;
+
+            // Handle Jump (Tap & Double-Tap)
+            const now = performance.now();
+            const timeSinceLastTap = now - input.lastTapTime;
+            
+            if (timeSinceLastTap < input.tapThreshold) {
+                // Double-tap: Trigger double-jump if available
+                if (player.jumpCount === 1) {
+                    input.wantsJump = true; // Will be processed as double jump
+                }
+            } else {
+                 // Single-tap: Trigger jump
+                input.wantsJump = true;
+            }
+            input.lastTapTime = now;
+        }
+
+        function handlePointerMove(e) {
+            if (!input.isSwiping || currentGameState !== GAME_STATE.RUNNING) return;
+            e.preventDefault();
+            
+            input.touchCurrentY = e.clientY;
+            const deltaY = input.touchCurrentY - input.touchStartY;
+            
+            // Check for swipe down
+            if (deltaY > 50) { // 50px swipe threshold
+                input.wantsDrop = true;
+                input.isSwiping = false; // Consume the swipe
+            }
+        }
+
+        function handlePointerUp(e) {
+            input.isSwiping = false;
+        }
+
+        function handleKeyDown(e) {
+            if (currentGameState !== GAME_STATE.RUNNING) return;
+            
+            switch(e.code) {
+                case 'Space':
+                case 'ArrowUp':
+                case 'KeyW':
+                    e.preventDefault();
+                    input.wantsJump = true;
+                    break;
+                case 'KeyS':
+                case 'ArrowDown':
+                    e.preventDefault();
+                    input.wantsDrop = true;
+                    break;
+            }
+        }
+        
+        /**
+         * Consumes input flags at the start of the update loop
+         */
+        function consumeInput() {
+            if (input.wantsJump) {
+                if (player.jumpCount < 2) {
+                    player.vy = (player.jumpCount === 0) ? CONFIG.PHYSICS.JUMP_VEL : CONFIG.PHYSICS.DOUBLE_JUMP_VEL;
+                    player.jumpCount++;
+                    player.isJumping = true;
+                    player.isCrouching = false;
+                }
+                input.wantsJump = false;
+            }
+            
+            if (input.wantsDrop) {
+                if (player.isJumping) { // Only allow fast drop in air
+                    player.vy = CONFIG.PHYSICS.FAST_DROP_VEL;
+                    player.isCrouching = true; // Use crouch pose for drop
+                }
+                input.wantsDrop = false;
+            }
+        }
+
+        // --- 8. GAME LOOP (UPDATE & DRAW) ---
+
+        /**
+         * The main game loop, called by requestAnimationFrame
+         */
+        function gameLoop(timestamp) {
+            requestAnimationFrame(gameLoop);
+
+            const deltaTime = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+            
+            // Cap delta time to prevent physics explosions ("spiral of death")
+            const dt = Math.min(deltaTime, 1 / 15); 
+            
+            accumulator += dt;
+
+            // Fixed timestep update loop
+            while (accumulator >= CONFIG.TIMESTEP) {
+                if (currentGameState === GAME_STATE.RUNNING) {
+                    update(CONFIG.TIMESTEP);
+                    gameTime += CONFIG.TIMESTEP;
+                }
+                accumulator -= CONFIG.TIMESTEP;
+            }
+            
+            // Draw the current state
+            draw();
+            
+            // Update FPS meter if in dev mode
+            if (CONFIG.DEV) {
+                updateFPS(deltaTime);
+            }
+        }
+
+        /**
+         * Updates the game state by a fixed timestep
+         */
+        function update(dt) {
+            // 1. Consume Input
+            consumeInput();
+
+            // 2. Update Player Physics
+            // Apply gravity
+            player.vy += CONFIG.PHYSICS.GRAVITY * dt;
+            // Clamp to terminal velocity
+            player.vy = Math.min(player.vy, CONFIG.PHYSICS.TERMINAL_VEL);
+            
+            // Update position
+            player.y += player.vy * dt;
+            
+            // Ground collision
+            if (player.y + player.h >= groundY) {
+                player.y = groundY - player.h;
+                player.vy = 0;
+                player.isJumping = false;
+                player.jumpCount = 0;
+                // If we were fast-dropping, stop crouching
+                if (player.isCrouching) {
+                    player.isCrouching = false;
+                }
+            }
+            
+            // 3. Update Player State (for animation)
+            if (player.isJumping) {
+                player.state = player.isCrouching ? 'CROUCH' : 'JUMP';
+            } else {
+                player.state = 'RUN';
+            }
+            player.poseBob = Math.sin(gameTime * CONFIG.PLAYER_BOB_FREQ) * CONFIG.PLAYER_BOB_AMP;
+            
+            // 4. Update Game Speed & Streaks
+            if (stats.streakTimer > 0) {
+                stats.streakTimer -= dt;
+                // Speed remains boosted
+            } else {
+                // Normal acceleration
+                stats.speed = Math.min(CONFIG.GAME.MAX_SPEED, stats.speed + CONFIG.GAME.SPEED_ACCEL * dt);
+            }
+            
+            // 5. Update Parallax, Entities, Particles
+            const distance = stats.speed * dt;
+            
+            if (!settings.reducedMotion) {
+                parallaxLayers.forEach(layer => {
+                    layer.x -= distance * layer.z;
+                    // Wrap-around
+                    if (layer.x + layer.width < 0) {
+                        layer.x += layer.width;
+                    }
+                });
+            }
+
+            // Update entities (move left)
+            for (let i = entities.length - 1; i >= 0; i--) {
+                const entity = entities[i];
+                entity.x -= distance;
+                
+                // Update entity-specific logic
+                if (entity.type === ENTITY_TYPE.COIN && !settings.reducedMotion) {
+                    entity.rotation += dt * 2;
+                    entity.scalePulse = 1.0 + Math.sin(gameTime * 5 + entity.x) * 0.05;
+                }
+                
+                // De-spawn if off-screen left
+                if (entity.x + entity.w < 0) {
+                    entity.active = false;
+                    entities.splice(i, 1);
+                }
+            }
+            
+            // Update particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.vy += CONFIG.PHYSICS.GRAVITY * dt * 0.5; // Less gravity
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.life -= dt;
+                p.alpha = Math.max(0, p.life / p.maxLife);
+                
+                if (p.life <= 0) {
+                    p.active = false;
+                    particles.splice(i, 1);
+                }
+            }
+            
+            // 6. Collision Detection
+            checkCollisions();
+            
+            // 7. Update Spawner
+            spawner.nextSpawnX -= distance;
+            if (spawner.nextSpawnX <= gameWidth) {
+                spawnCluster();
+            }
+            
+            // 8. Check Game Over Condition
+            if (stats.speed < CONFIG.GAME.MIN_SPEED) {
+                stats.slowTimer += dt;
+                if (stats.slowTimer >= CONFIG.GAME.SLOW_GAME_OVER_TIME) {
+                    gameOver();
+                }
+            } else {
+                stats.slowTimer = 0; // Reset timer if speed recovers
+            }
+        }
+        
+        /**
+         * Checks for player collisions with coins and obstacles
+         */
+        function checkCollisions() {
+            const playerRect = {
+                x: player.x,
+                y: player.y,
+                w: player.w * (player.state === 'CROUCH' ? CONFIG.PLAYER_CROUCH_SCALE_X : 1),
+                h: player.h * (player.state === 'CROUCH' ? CONFIG.PLAYER_CROUCH_SCALE_Y : 1),
+            };
+            // Adjust rect for crouch
+            if (player.state === 'CROUCH') {
+                playerRect.y += player.h * (1 - CONFIG.PLAYER_CROUCH_SCALE_Y);
+            }
+
+            for (let i = entities.length - 1; i >= 0; i--) {
+                const entity = entities[i];
+                if (!entity.active) continue;
+
+                const entityRect = {
+                    x: entity.x,
+                    y: entity.y,
+                    w: entity.w,
+                    h: entity.h,
+                };
+                
+                if (AABB(playerRect, entityRect)) {
+                    if (entity.type === ENTITY_TYPE.COIN) {
+                        handleCoinPickup(entity);
+                        entity.active = false; // Deactivate immediately
+                        entities.splice(i, 1); // Remove from active list
+                    } else if (entity.type === ENTITY_TYPE.OBSTACLE) {
+                        handleObstacleHit(entity);
+                        entity.active = false; // Deactivate immediately
+                        entities.splice(i, 1);
+                    }
+                }
+            }
+        }
+        
+        /**
+         * Axis-Aligned Bounding Box collision check
+         */
+        function AABB(rect1, rect2) {
+            return (
+                rect1.x < rect2.x + rect2.w &&
+                rect1.x + rect1.w > rect2.x &&
+                rect1.y < rect2.y + rect2.h &&
+                rect1.y + rect1.h > rect2.y
+            );
+        }
+        
+        /**
+         * Handles logic for collecting a coin
+         */
+        function handleCoinPickup(coin) {
+            stats.score++;
+            stats.streakCount++;
+            
+            spawnParticles(coin.x + coin.w / 2, coin.y + coin.h / 2, 10, avgCoffeeColor);
+            playCoinPickupSound();
+            
+            if (stats.streakCount >= CONFIG.GAME.STREAK_COUNT) {
+                stats.streakCount = 0;
+                stats.streakTimer = CONFIG.GAME.STREAK_DURATION;
+                stats.speed = Math.min(CONFIG.GAME.MAX_SPEED, stats.speed * CONFIG.GAME.STREAK_BOOST);
+                playStreakSound();
+                announce(`Streak! ${stats.score}`);
+            } else if (stats.score % 10 === 0) {
+                 announce(`Score ${stats.score}`);
+            }
+        }
+        
+        /**
+         * Handles logic for hitting an obstacle
+         */
+        function handleObstacleHit(obstacle) {
+            stats.speed *= CONFIG.GAME.HIT_SLOWDOWN_FACTOR;
+            stats.streakCount = 0;
+            stats.streakTimer = 0;
+            
+            spawnParticles(player.x + player.w / 2, player.y + player.h / 2, 20, CONFIG.COLORS.CREAM);
+            playHitSound();
+            announce("Hit!");
+        }
+
+        /**
+         * The main draw call
+         */
+        function draw() {
+            // Clear canvas
+            ctx.fillStyle = CONFIG.COLORS.BG;
+            ctx.fillRect(0, 0, gameWidth, gameHeight);
+            
+            // 1. Draw Parallax Background
+            drawParallax();
+
+            // 2. Draw Ground/Platforms
+            drawGround();
+            
+            // 3. Draw Entities (Coins, Obstacles)
+            entities.forEach(entity => {
+                if (entity.type === ENTITY_TYPE.COIN) {
+                    drawCoin(entity);
+                } else if (entity.type === ENTITY_TYPE.OBSTACLE) {
+                    drawObstacle(entity);
+                }
+            });
+            
+            // 4. Draw Player
+            drawPlayer();
+            
+            // 5. Draw Particles
+            drawParticles();
+
+            // 6. Draw In-Game HUD (Score, Speed Bar)
+            drawHUD();
+            
+            // 7. Draw FPS Meter
+            if (CONFIG.DEV) {
+                drawFPS();
+            }
+        }
+
+        // --- 9. DRAWING HELPERS ---
+
+        function createParallaxLayers() {
+            parallaxLayers = [];
+            if (settings.reducedMotion) return;
+
+            CONFIG.PARALLAX_LAYERS.forEach(layer => {
+                const layerHeight = gameHeight * layer.height;
+                const y = groundY - layerHeight;
+                const numShapes = Math.ceil(gameWidth / 100) + 2; // Number of shapes to fill screen + wrap
+                const shapeWidth = gameWidth / (numShapes - 1);
+                
+                let shapes = [];
+                for (let i = 0; i < numShapes; i++) {
+                    shapes.push(gameRand.next() * layer.variance - layer.variance / 2);
+                }
+                
+                parallaxLayers.push({
+                    z: layer.z,
+                    color: layer.color,
+                    y: y,
+                    height: layerHeight,
+                    shapes: shapes,
+                    shapeWidth: shapeWidth,
+                    x: 0,
+                    width: gameWidth + shapeWidth // Total width for wrapping
+                });
+            });
+        }
+
+        function drawParallax() {
+            if (settings.reducedMotion) {
+                // Draw a simple gradient instead
+                const grad = ctx.createLinearGradient(0, 0, 0, groundY);
+                grad.addColorStop(0, CONFIG.COLORS.BG);
+                grad.addColorStop(1, 'rgba(255, 255, 255, 0.02)');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, gameWidth, groundY);
+                return;
+            }
+
+            parallaxLayers.forEach(layer => {
+                ctx.fillStyle = layer.color;
+                ctx.beginPath();
+                ctx.moveTo(layer.x, groundY);
+                
+                let currentX = layer.x;
+                layer.shapes.forEach((shapeY, i) => {
+                    ctx.lineTo(currentX, layer.y + shapeY);
+                    currentX += layer.shapeWidth;
+                });
+                
+                ctx.lineTo(currentX, groundY);
+                ctx.closePath();
+                ctx.fill();
+            });
+        }
+        
+        function drawGround() {
+            ctx.fillStyle = CONFIG.COLORS.SURFACE;
+            ctx.fillRect(0, groundY, gameWidth, gameHeight - groundY);
+            
+            // Add a subtle top-edge highlight
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.fillRect(0, groundY, gameWidth, 2);
+        }
+
+        function drawCoin(coin) {
+            ctx.save();
+            ctx.translate(coin.x + coin.w / 2, coin.y + coin.h / 2);
+            
+            if (!settings.reducedMotion) {
+                ctx.rotate(coin.rotation);
+                ctx.scale(coin.scalePulse, coin.scalePulse);
+            }
+
+            const radius = coin.w / 2;
+
+            // 1. Draw Halo (procedural bloom)
+            if (!settings.reducedMotion) {
+                ctx.beginPath();
+                ctx.arc(0, 0, radius * 1.2, 0, Math.PI * 2);
+                ctx.fillStyle = CONFIG.COLORS.GOLD;
+                ctx.globalAlpha = 0.3;
+                ctx.filter = 'blur(6px)';
+                ctx.fill();
+                ctx.filter = 'none';
+                ctx.globalAlpha = 1.0;
+            }
+
+            // 2. Create circular mask
+            ctx.beginPath();
+            ctx.arc(0, 0, radius, 0, Math.PI * 2);
+            ctx.save();
+            ctx.clip();
+            
+            // 3. Draw Image or Placeholder
+            if (coffeeImage && !coffeeImageFailed) { // Check if coffeeImage is loaded
+                ctx.drawImage(coffeeImage, -radius, -radius, coin.w, coin.h);
+            } else {
+                ctx.fillStyle = CONFIG.COLORS.PLACEHOLDER_COIN;
+                ctx.fillRect(-radius, -radius, coin.w, coin.h);
+                // Draw a simple '$'
+                ctx.fillStyle = CONFIG.COLORS.BG;
+                ctx.font = 'bold 24px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('$', 0, 2);
+            }
+
+            // 4. Draw Inner Gloss
+            const gloss = ctx.createRadialGradient(-radius * 0.3, -radius * 0.3, 0, 0, 0, radius * 1.5);
+            gloss.addColorStop(0, 'rgba(255, 255, 255, 0.4)');
+            gloss.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = gloss;
+            ctx.fillRect(-radius, -radius, coin.w, coin.h);
+            
+            ctx.restore(); // Remove clip
+
+            // 5. Draw Gold Rim
+            ctx.strokeStyle = CONFIG.COLORS.GOLD;
+            ctx.lineWidth = 3;
+            ctx.stroke(); // ctx.beginPath() was already called for the clip path
+            
+            ctx.restore();
+        }
+
+        function drawObstacle(obstacle) {
+            ctx.save();
+            ctx.translate(obstacle.x, obstacle.y);
+            
+            // Procedurally draw a "stack of cups"
+            ctx.fillStyle = CONFIG.COLORS.OBSTACLE;
+            ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+            ctx.lineWidth = 1;
+            
+            const cupHeight = obstacle.h / 3;
+            const baseWidth = obstacle.w;
+            const topWidth = obstacle.w * 0.8;
+            
+            // Bottom cup
+            ctx.beginPath();
+            ctx.moveTo(0, cupHeight);
+            ctx.lineTo(baseWidth, cupHeight);
+            ctx.lineTo(baseWidth * 0.9, 0);
+            ctx.lineTo(baseWidth * 0.1, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Middle cup
+            ctx.translate(baseWidth * 0.1, cupHeight);
+            ctx.beginPath();
+            ctx.moveTo(0, cupHeight);
+            ctx.lineTo(topWidth, cupHeight);
+            ctx.lineTo(topWidth * 0.9, 0);
+            ctx.lineTo(topWidth * 0.1, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            
+             // Top cup
+            ctx.translate(topWidth * 0.1, cupHeight);
+            ctx.beginPath();
+            ctx.moveTo(0, cupHeight);
+            ctx.lineTo(topWidth * 0.8, cupHeight);
+            ctx.lineTo(topWidth * 0.7, 0);
+            ctx.lineTo(topWidth * 0.1, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            
+            ctx.restore();
+        }
+
+        function drawPlayer() {
+            ctx.save();
+            
+            // Center transforms on player's bottom-center
+            ctx.translate(player.x + player.w / 2, player.y + player.h);
+
+            // 1. Draw Shadow
+            ctx.fillStyle = CONFIG.COLORS.SHADOW;
+            ctx.beginPath();
+            const shadowY = Math.min(0, (groundY - (player.y + player.h)) * 0.1 - 5);
+            const shadowWidth = player.w * 0.8;
+            const shadowHeight = player.w * 0.2;
+            ctx.ellipse(0, shadowY, shadowWidth / 2, shadowHeight / 2, 0, 0, Math.PI * 2);
+            ctx.globalAlpha = Math.max(0, 1 - (groundY - (player.y + player.h)) / 500);
+            ctx.fill();
+            ctx.globalAlpha = 1.0;
+            
+            // 2. Apply Pose Transformations
+            let bob = (player.state === 'RUN' && !settings.reducedMotion) ? player.poseBob : 0;
+            
+            ctx.translate(0, -player.h / 2 + bob); // Move origin to center-mass
+
+            switch(player.state) {
+                case 'JUMP':
+                    if (!settings.reducedMotion) {
+                        ctx.rotate(CONFIG.PLAYER_TILT);
+                        ctx.scale(CONFIG.PLAYER_JUMP_SCALE, CONFIG.PLAYER_JUMP_SCALE);
+                    }
+                    break;
+                case 'CROUCH': // Used for fast-drop
+                    ctx.scale(CONFIG.PLAYER_CROUCH_SCALE_X, CONFIG.PLAYER_CROUCH_SCALE_Y);
+                    break;
+                case 'RUN':
+                    // Just bob, already applied
+                    break;
+            }
+
+            // 3. Draw Image or Placeholder
+            const w = player.w;
+            const h = player.h;
+            
+            if (catImage && !catImageFailed) { // Check if catImage is loaded
+                ctx.drawImage(catImage, -w / 2, -h / 2, w, h);
+            } else {
+                // Draw placeholder capsule
+                ctx.fillStyle = CONFIG.COLORS.PLACEHOLDER_CAT;
+                ctx.strokeStyle = CONFIG.COLORS.CREAM;
+                ctx.lineWidth = 2;
+                
+                ctx.beginPath();
+                ctx.moveTo(-w/4, -h/2);
+                ctx.lineTo(w/4, -h/2);
+                ctx.arc(w/4, 0, h/2, -Math.PI/2, Math.PI/2);
+                ctx.lineTo(-w/4, h/2);
+                ctx.arc(-w/4, 0, h/2, Math.PI/2, -Math.PI/2);
+                ctx.closePath();
+                
+                ctx.fill();
+                ctx.stroke();
+            }
+            
+            ctx.restore();
+        }
+        
+        function drawParticles() {
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.alpha;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1.0;
+        }
+
+        function drawHUD() {
+            if (currentGameState !== GAME_STATE.RUNNING && currentGameState !== GAME_STATE.PAUSED) return;
+
+            // HUD elements are drawn relative to the top bar's position and height
+            const topBarRect = dom.topBar.getBoundingClientRect();
+            // We need container-relative coordinates, not viewport-relative
+            const containerRect = document.getElementById('game-container').getBoundingClientRect();
+            const hudY = (topBarRect.bottom - containerRect.top) - 30; // Align with bottom of DOM bar
+            const hudX = gameWidth - 20; // Right-aligned
+            const barY = (topBarRect.bottom - containerRect.top) - 14;
+            
+            // 1. Draw Score
+            ctx.fillStyle = CONFIG.COLORS.TEXT;
+            ctx.font = 'bold 24px sans-serif';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(stats.score, hudX, hudY);
+            
+            // 2. Draw Speed Bar
+            const barWidth = 100;
+            const barHeight = 6;
+            const barX = hudX - barWidth;
+            
+            const speedPercent = (stats.speed - CONFIG.GAME.MIN_SPEED) / (CONFIG.GAME.MAX_SPEED - CONFIG.GAME.MIN_SPEED);
+            const fillWidth = barWidth * Math.max(0, Math.min(1, speedPercent));
+            
+            // Background
+            ctx.fillStyle = CONFIG.COLORS.SPEED_BAR_BG;
+            ctx.beginPath();
+            ctx.roundRect(barX, barY, barWidth, barHeight, 3);
+            ctx.fill();
+            
+            // Fill
+            if (stats.streakTimer > 0) {
+                // Pulsing gold for streak
+                const pulse = 0.7 + Math.sin(gameTime * 20) * 0.3;
+                ctx.fillStyle = `rgba(201, 168, 106, ${pulse})`;
+            } else {
+                 ctx.fillStyle = CONFIG.COLORS.SPEED_BAR;
+            }
+            ctx.beginPath();
+            ctx.roundRect(barX, barY, fillWidth, barHeight, 3);
+            ctx.fill();
+        }
+
+        // --- 10. ENTITY POOLING & SPAWNING ---
+
+        function getFromPool(pool) {
+            let item = pool.find(p => !p.active);
+            if (item) {
+                item.active = true;
+                return item;
+            }
+            // If pool is empty or all are active, create new one
+            item = { active: true };
+            pool.push(item);
+            return item;
+        }
+        
+        function spawnParticles(x, y, count, color) {
+            if (settings.reducedMotion) return;
+            
+            for (let i = 0; i < count; i++) {
+                const p = getFromPool(entityPools.particles);
+                
+                p.x = x;
+                p.y = y;
+                const angle = gameRand.next() * Math.PI * 2;
+                const speed = 100 + gameRand.next() * 200;
+                p.vx = Math.cos(angle) * speed;
+                p.vy = Math.sin(angle) * speed;
+                p.size = 2 + gameRand.next() * 3;
+                p.maxLife = 0.5 + gameRand.next() * 0.5;
+                p.life = p.maxLife;
+                p.color = color;
+                p.alpha = 1.0;
+                
+                particles.push(p);
+            }
+        }
+        
+        function spawnCoin(x, y) {
+            const coin = getFromPool(entityPools[ENTITY_TYPE.COIN]);
+            
+            coin.type = ENTITY_TYPE.COIN;
+            coin.x = x;
+            coin.y = y;
+            coin.w = CONFIG.COIN_SIZE;
+            coin.h = CONFIG.COIN_SIZE;
+            coin.rotation = gameRand.next() * Math.PI * 2;
+            coin.scalePulse = 1.0;
+            
+            entities.push(coin);
+        }
+        
+        function spawnObstacle(x) {
+            const obs = getFromPool(entityPools[ENTITY_TYPE.OBSTACLE]);
+            
+            const h = gameRand.nextInt(CONFIG.OBSTACLE_MIN_HEIGHT, CONFIG.OBSTACLE_MAX_HEIGHT);
+            const w = gameRand.nextInt(CONFIG.OBSTACLE_MIN_WIDTH, CONFIG.OBSTACLE_MAX_WIDTH);
+            
+            obs.type = ENTITY_TYPE.OBSTACLE;
+            obs.x = x;
+            obs.y = groundY - h; // Sits on the ground
+            obs.w = w;
+            obs.h = h;
+            
+            entities.push(obs);
+        }
+        
+        /**
+         * Spawns the next "cluster" of entities
+         */
+        function spawnCluster() {
+            const clusterType = gameRand.next();
+            let startX = spawner.nextSpawnX;
+            
+            if (clusterType < 0.6) { // Coin trail
+                const trailLength = gameRand.nextInt(3, 8);
+                let y = gameHeight * gameRand.nextInt(CONFIG.COIN_SPAWN_MIN_Y * 100, CONFIG.COIN_SPAWN_MAX_Y * 100) / 100;
+                const ySinFreq = gameRand.next() * 0.1;
+                const ySinAmp = (gameRand.next() - 0.5) * 2 * 100;
+
+                for (let i = 0; i < trailLength; i++) {
+                    let currentY = y + Math.sin(i * ySinFreq) * ySinAmp;
+                    currentY = Math.max(currentY, gameHeight * CONFIG.COIN_SPAWN_MIN_Y);
+                    spawnCoin(startX, currentY);
+                    startX += CONFIG.COIN_SIZE * 2.5;
+                }
+
+            } else { // Obstacle
+                spawnObstacle(startX);
+                startX += 100; // Small buffer after obstacle
+                
+                // Maybe spawn a "jump" coin
+                if (gameRand.next() < 0.5) {
+                    spawnCoin(startX, groundY - 150 - gameRand.nextInt(0, 50));
+                }
+            }
+            
+            // Set next spawn X based on difficulty
+            const difficulty = Math.min(1, stats.score / 200); // 0 to 1
+            const gap = lerp(CONFIG.GAP_MAX, CONFIG.GAP_MIN, difficulty);
+            spawner.nextSpawnX = startX + gap + gameRand.next() * 100;
+        }
+
+        // --- 11. AUDIO SYNTHESIS ---
+
+        function playSound(type, freq, duration, gain = 0.3, detune = 0, attack = 0.01, decay = 0.1) {
+            if (!isAudioInitialized || settings.mute) return;
+
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            if (detune) {
+                osc.detune.setValueAtTime(detune, audioCtx.currentTime);
+            }
+            
+            gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+            gainNode.gain.linearRampToValueAtTime(gain, audioCtx.currentTime + attack);
+            gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + duration - decay);
+            
+            osc.connect(gainNode);
+            gainNode.connect(mainGain);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function playCoinPickupSound() {
+            playSound('triangle', 880, 0.2, 0.2, 0, 0.01, 0.15);
+            playSound('triangle', 1320, 0.2, 0.2, 0, 0.01, 0.15);
+        }
+
+        function playHitSound() {
+            playSound('square', 110, 0.4, 0.3, 0, 0.01, 0.3);
+            playSound('square', 55, 0.4, 0.3, 10, 0.01, 0.3);
+        }
+        
+        function playStreakSound() {
+            if (!isAudioInitialized || settings.mute) return;
+            const now = audioCtx.currentTime;
+            playSound('sine', 523.25, 0.1, 0.3, 0, 0.01, 0.05); // C5
+            setTimeout(() => playSound('sine', 659.25, 0.1, 0.3, 0, 0.01, 0.05), 100); // E5
+            setTimeout(() => playSound('sine', 783.99, 0.15, 0.3, 0, 0.01, 0.1), 200); // G5
+        }
+        
+        // --- 12. UTILITIES & DEV TOOLS ---
+
+        function lerp(a, b, t) {
+            return a + (b - a) * t;
+        }
+        
+        // --- FPS Meter ---
+        let fps = 0, fpsFrames = 0, fpsLastUpdate = 0;
+        function updateFPS(dt) {
+            fpsFrames++;
+            if (performance.now() - fpsLastUpdate > 1000) {
+                fps = fpsFrames;
+                fpsFrames = 0;
+                fpsLastUpdate = performance.now();
+            }
+        }
+        
+        function drawFPS() {
+            ctx.fillStyle = '#00FF00';
+            ctx.font = '16px sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText(`FPS: ${fps}`, 10, 10 + (dom.topBar.getBoundingClientRect().height - containerRect.top) || 10);
+        }
+
+        // --- Start the game on window load ---
+        window.addEventListener('load', init);
+
+    </script>
+</body>
+</html>
